@@ -1,7 +1,10 @@
 
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
-from sqlalchemy.exc import IntegrityError
+from app.services.call_service import (
+    create_call_record,
+    DuplicateCallReferenceError
+)
 
 from app.database import get_db
 from app.models.call import Call
@@ -15,14 +18,15 @@ from app.schemas.analysis import(
     CallAnalysisResponse,
     CallAnalysisHistoryResponse
 )
-from app.services.local_analysis import analyze_call
-
+from app.services.analysis_service import (
+    create_call_analysis,
+    CallNotFoundError
+)
 
 router = APIRouter(
     prefix="/api/v1/calls",
     tags=["Calls"]
 )
-
 
 # Create a new call
 
@@ -31,12 +35,10 @@ def create_call(
     call_data: CallCreate,
     db: Session = Depends(get_db)
 ):
-    # Step 1: Check for an existing call
-    existing_call = db.query(Call).filter(
-        Call.call_reference == call_data.call_reference
-    ).first()
+    try:
+        return create_call_record(db, call_data)
 
-    if existing_call:
+    except DuplicateCallReferenceError:
         raise HTTPException(
             status_code=409,
             detail="Call reference already exists"
@@ -90,6 +92,7 @@ def get_call(
 
 
 # Analyse a saved call
+
 @router.post(
     "/{call_id}/analyze",
     response_model=CallAnalysisResponse
@@ -98,12 +101,10 @@ def analyze_saved_call(
     call_id: int,
     db: Session = Depends(get_db)
 ):
-    # Step 1: Find the call
-    call = db.query(Call).filter(
-        Call.id == call_id
-    ).first()
+    try:
+        return create_call_analysis(db, call_id)
 
-    if not call:
+    except CallNotFoundError:
         raise HTTPException(
             status_code=404,
             detail="Call not found"
