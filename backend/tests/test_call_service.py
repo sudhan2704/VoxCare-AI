@@ -1,8 +1,18 @@
 import pytest
 
+from sqlalchemy.exc import IntegrityError
+
+from app.services.call_service import (
+    create_call_record,
+    is_duplicate_reference_error
+)
+
 from app.models.call import Call
 from app.schemas.call import CallCreate
-from app.services.call_service import create_call_record
+from app.services.call_service import (
+    create_call_record,
+    is_duplicate_reference_error
+)
 
 def test_create_call_rolls_back_on_unexpected_database_error(
     db_session,
@@ -44,3 +54,17 @@ def test_create_call_rolls_back_on_unexpected_database_error(
 
     # Step 8: Verify no call was saved
     assert db_session.query(Call).count() == 0
+def test_non_duplicate_integrity_error_is_not_classified_as_duplicate():
+    original_error = Exception(
+        "FOREIGN KEY constraint failed"
+    )
+
+    integrity_error = IntegrityError(
+        "INSERT statement",
+        {},
+        original_error
+    )
+
+    result = is_duplicate_reference_error(integrity_error)
+
+    assert result is False
